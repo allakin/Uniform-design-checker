@@ -170,6 +170,14 @@ button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; color: 
 .shot:hover { border-color: var(--line-strong); }
 .shot img { max-width: 100%; max-height: 280px; display: block; border-radius: 4px; cursor: zoom-in; }
 .shot-note { font-size: 11px; color: var(--text-3); }
+/* «Заменить» — на каждой картинке, в правом верхнем углу; без скриншота — рядом с «Скриншота нет» */
+.shot { position: relative; }
+.shot-replace { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--accent-soft); background: transparent; border-radius: 8px; transition: background .12s, color .12s, opacity .12s; }
+.shot-replace:hover, .shot-replace:focus-visible { background: var(--accent-bg); color: #fff; }
+.shot .shot-replace { position: absolute; top: 8px; right: 8px; background: rgba(20, 20, 20, .82); border: 1px solid var(--line-strong); backdrop-filter: blur(8px); opacity: .85; }
+.shot:hover .shot-replace, .shot .shot-replace:focus-visible { opacity: 1; }
+.shot .shot-replace:hover { background: rgba(20, 20, 20, .92); color: #fff; }
+.shot-empty { display: flex; align-items: center; gap: 8px; justify-content: space-between; min-height: 28px; }
 .variant .page { font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
 .variant .page a { color: var(--accent-soft); text-decoration: none; font-weight: 500; }
 .variant .page a:hover { color: #fff; text-decoration: underline; }
