@@ -3,6 +3,12 @@
 Все заметные изменения расширения. Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — [SemVer](https://semver.org/lang/ru/).
 Разделы собирает `npm run changelog-prepend` из сообщений коммитов; после сборки их можно поправить руками.
 
+## [1.2.0] — 2026-12-02
+
+### Новое
+
+- Добавлена замена картинки из проводника ([2e3ee10](https://github.com/allakin/Uniform-design-checker/commit/2e3ee10a697fefd1a1aa6a70315a2b5a9aedfbfd))
+
 ## [1.1.1] — 2026-11-02
 
 ### Исправления

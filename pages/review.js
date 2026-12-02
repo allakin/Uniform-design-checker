@@ -6,6 +6,7 @@ import { normalizeUrl, safeHref } from '../lib/url.js';
 import { icon } from '../lib/icons.js';
 import { editorHtml, mountEditor } from './md-editor.js';
 import { codeFingerprint, REOPEN_KEY } from '../lib/code-version.js';
+import { imageFileToDataUrl } from '../lib/images.js';
 
 const main = document.getElementById('main');
 document.head.append(Object.assign(document.createElement('style'), { textContent: LIGHTBOX_CSS + MD_CSS }));
@@ -480,9 +481,11 @@ function variantHtml(v, n, group, review) {
       </div>
       ${
         v.screenshot
-          ? `<div class="shot"><img src="${escapeHtml(v.screenshot)}" alt="" data-caption="${escapeHtml(`${group.title} · вариант ${n}`)}" title="Открыть на весь экран"></div>`
-          : '<div class="shot-note">Скриншота нет</div>'
+          ? `<div class="shot"><img src="${escapeHtml(v.screenshot)}" alt="" data-caption="${escapeHtml(`${group.title} · вариант ${n}`)}" title="Открыть на весь экран">
+        <button class="shot-replace" data-act="shot-replace" title="Заменить скриншот своей картинкой">${icon('swap', 14)} Заменить</button></div>`
+          : `<div class="shot-empty"><span class="shot-note">Скриншота нет</span><button class="shot-replace" data-act="shot-replace" title="Загрузить свою картинку">${icon('plus', 14)} Загрузить</button></div>`
       }
+      <input type="file" accept="image/*" hidden data-shot-input>
       ${v.screenshotTruncated ? '<div class="shot-note">Блок снят не целиком — он слишком большой</div>' : ''}
       ${v.screenshotNote ? `<div class="shot-note">${escapeHtml(v.screenshotNote)}</div>` : ''}
       <div class="page">${
@@ -556,7 +559,32 @@ function bindGroup(card, review, { group, variants }) {
   });
 }
 
+// Своя картинка вместо скриншота варианта — когда плагином не удалось выделить нужный блок.
+// Пометки о прежнем снимке («снят не целиком» и т. п.) к новой картинке не относятся — убираем.
+async function replaceScreenshot(review, issue, file) {
+  let src;
+  try {
+    src = await imageFileToDataUrl(file);
+  } catch (e) {
+    await notify('Скриншот не заменён', `${e.message}. Выберите PNG, JPEG, WebP, GIF или другое изображение.`);
+    return;
+  }
+  await write(() => store.updateIssue(review.id, issue.id, { screenshot: src, screenshotTruncated: false, screenshotNote: '' }));
+  render();
+}
+
 function bindVariant(card, review, issue) {
+  const shotInput = card.querySelector('[data-shot-input]');
+  card.querySelector('[data-act=shot-replace]').addEventListener('click', (e) => {
+    e.stopPropagation(); // кнопка лежит на картинке: клик не должен открывать просмотр
+    shotInput.click();
+  });
+  shotInput.addEventListener('change', () => {
+    const [file] = shotInput.files;
+    shotInput.value = '';
+    if (file) replaceScreenshot(review, issue, file);
+  });
+
   const note = card.querySelector('[data-field=note]');
   note.value = issue.note || '';
   note.addEventListener('input', debounce(() => write(() => store.updateIssue(review.id, issue.id, { note: note.value.trim() })), 400));

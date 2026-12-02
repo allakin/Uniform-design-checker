@@ -2,7 +2,7 @@ import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPage, closePage, connectFolder, sleep } from '../helpers/page.js';
 import { MemDir } from '../helpers/fs.js';
-import { makeIssue } from '../helpers/env.js';
+import { makeIssue, PNG_2 } from '../helpers/env.js';
 import { readFileSync } from 'node:fs';
 import * as store from '../../lib/store.js';
 import * as folder from '../../lib/folder.js';
@@ -426,6 +426,81 @@ describe('группы и варианты', () => {
     assert.equal(box.querySelector('.lb-cap').textContent, 'Кнопка · вариант 1');
     page.key(page.document, 'Escape');
     assert.equal(box.hidden, true);
+  });
+
+  const pngFile = (page, dataUrl, name = 'mine.png') => new page.window.File([Buffer.from(dataUrl.split(',')[1], 'base64')], name, { type: 'image/png' });
+  const choose = async (input, files) => {
+    Object.defineProperty(input, 'files', { value: files, configurable: true });
+    input.dispatchEvent(new input.ownerDocument.defaultView.Event('change'));
+    await sleep(80);
+  };
+
+  test('«Заменить» есть на каждой картинке; клик по кнопке не открывает просмотрщик', async () => {
+    const page = await alphaPage();
+    for (const issue of [page.a1, page.a2]) {
+      const btn = card(page, issue).querySelector('.shot [data-act=shot-replace]');
+      assert.match(btn.textContent, /Заменить/);
+    }
+    card(page, page.a1).querySelector('[data-act=shot-replace]').click();
+    assert.equal(page.$('.lb').hidden, true);
+  });
+
+  test('«Заменить» ставит свою картинку только в свой вариант и убирает пометки о прежнем снимке', async () => {
+    let rid, iid, other;
+    const page = await loadPage('pages/review', {
+      setup: async () => {
+        rid = (await store.createReview({ title: 'Своя картинка' })).id;
+        iid = (await store.addIssue(rid, makeIssue({ screenshotTruncated: true, screenshotNote: 'Снято частично' }))).issue.id;
+        other = (await store.addIssue(rid, makeIssue())).issue;
+      },
+    });
+    const c = () => page.$(`[data-issue="${iid}"]`);
+    assert.equal(c().querySelectorAll('.shot-note').length, 2);
+    const input = c().querySelector('[data-shot-input]');
+    assert.equal(input.multiple, false);
+    await choose(input, [pngFile(page, PNG_2)]);
+    const [saved, untouched] = (await store.getReview(rid)).issues;
+    assert.equal(saved.screenshot, PNG_2);
+    assert.equal(saved.screenshotTruncated, false);
+    assert.equal(saved.screenshotNote, '');
+    assert.equal(untouched.screenshot, other.screenshot, 'другой вариант не задет');
+    assert.equal(c().querySelector('.shot img').getAttribute('src'), PNG_2);
+    assert.equal(c().querySelectorAll('.shot-note').length, 0);
+  });
+
+  test('«Заменить» перезаписывает файл скриншота в папке screenshots', async () => {
+    const page = await alphaPage();
+    await folder.writeAll(page.root, await store.getAllReviews());
+    const shots = () => page.root.at(page.root.list().find((n) => n.startsWith('Альфа')) + '/screenshots');
+    const before = shots().list();
+    await choose(card(page, page.a1).querySelector('[data-shot-input]'), [pngFile(page, PNG_2)]);
+    await folder.flushUnsaved(); // то же, что делает автосохранение
+    assert.deepEqual(shots().list(), before, 'имена файлов те же, лишних не появилось');
+    const changed = before.filter((n) => Buffer.from(shots().at(n).bytes).equals(Buffer.from(PNG_2.split(',')[1], 'base64')));
+    assert.equal(changed.length, 1);
+  });
+
+  test('«Заменить» с не-картинкой — сообщение, скриншот прежний', async () => {
+    const page = await alphaPage();
+    await choose(card(page, page.a1).querySelector('[data-shot-input]'), [new page.window.File(['x'], 'notes.txt', { type: 'text/plain' })]);
+    assert.equal(page.$('#danger').open, true);
+    assert.match(page.$('#danger .danger-q').textContent, /Скриншот не заменён/);
+    await confirm(page);
+    const saved = (await store.getReview(page.alpha.id)).issues.find((i) => i.id === page.a1.id);
+    assert.equal(saved.screenshot, page.a1.screenshot);
+  });
+
+  test('без скриншота — «Загрузить» рядом с «Скриншота нет»', async () => {
+    let iid;
+    const page = await loadPage('pages/review', {
+      setup: async () => {
+        const rid = (await store.createReview({ title: 'Без скриншота' })).id;
+        iid = (await store.addIssue(rid, makeIssue({ screenshot: null }))).issue.id;
+      },
+    });
+    const c = page.$(`[data-issue="${iid}"]`);
+    assert.equal(c.querySelector('.shot'), null);
+    assert.match(c.querySelector('.shot-empty [data-act=shot-replace]').textContent, /Загрузить/);
   });
 
   test('HTML в данных вариантов и групп выводится текстом', async () => {

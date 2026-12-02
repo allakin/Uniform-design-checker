@@ -570,6 +570,26 @@ describe('importFromFolder (восстановление после переус
     assert.match(meta.search, /оплата/);
   });
 
+  test('скриншот, заменённый своей картинкой, восстанавливается заменённым; старый файл удалён', async () => {
+    const root = new MemDir('uniform-reviews-results');
+    const r = await store.createReview({ title: 'Своя картинка' });
+    const { issue } = await store.addIssue(r.id, makeIssue({ screenshot: PNG, screenshotTruncated: true, screenshotNote: 'Снято частично' }));
+    await folder.writeReview(root, await store.getReview(r.id));
+    // Так страница ревью сохраняет замену («Заменить» на картинке варианта): png → jpg меняет и имя файла.
+    await store.updateIssue(r.id, issue.id, { screenshot: JPEG, screenshotTruncated: false, screenshotNote: '' });
+    const sub = await folder.writeReview(root, await store.getReview(r.id));
+    const shots = root.list(`${sub}/screenshots`);
+    assert.equal(shots.length, 1);
+    assert.match(shots[0], /\.jpg$/);
+
+    ({ chrome } = installEnv());
+    await folder.importFromFolder(root);
+    const [restored] = (await store.getReview(r.id)).issues;
+    assert.equal(restored.screenshot, JPEG);
+    assert.equal(restored.screenshotTruncated, false);
+    assert.equal(restored.screenshotNote, '');
+  });
+
   test('после восстановления текущим становится последнее изменённое ревью; текущее не перебивается', async () => {
     const old = makeReview({ title: 'Давнее', updatedAt: Date.UTC(2026, 0, 1) });
     const fresh = makeReview({ title: 'Свежее', updatedAt: Date.UTC(2026, 5, 1) });
